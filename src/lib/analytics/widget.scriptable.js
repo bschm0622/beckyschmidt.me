@@ -75,13 +75,13 @@ function addText(stack, value, { font = Font.systemFont(13), textColor = TEXT } 
 function trend(stack, change) {
     // A fixed width keeps the arrows in a column.
     const cell = stack.addStack();
-    cell.size = new Size(40, 0);
+    cell.size = new Size(52, 0);
     if (change !== null) {
         const arrow = change > 0 ? "↑" : change < 0 ? "↓" : "";
         addText(cell, `${arrow}${Math.abs(change)}%`, {
             font: Font.systemFont(11),
             textColor: change > 0 ? UP : change < 0 ? DOWN : MUTED,
-        });
+        }).minimumScaleFactor = 0.7;
     }
     cell.addSpacer();
 }
