@@ -39,6 +39,8 @@ export const GET: APIRoute = async ({ request, url }) => {
           goal: goal
             ? `${goal.count.toLocaleString('en-US')} ${goal.label.toLowerCase().replace(goal.count === 1 ? /s$/ : /$^/, '')}`
             : null,
+          // Where most visitors came from (UTM source, else referring site, else Direct).
+          source: site.attribution[0]?.label ?? null,
           bars: site.daily.map((d) => d.visitors),
         };
       }),

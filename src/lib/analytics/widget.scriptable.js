@@ -161,7 +161,7 @@ async function build() {
         return widget;
     }
 
-    // Large (and iPad's extra large): each site also gets its key action and its bars.
+    // Large (and iPad's extra large): each site also gets its key action, its top source and its bars.
     header(widget, data, offline, "visitors");
     data.sites.forEach((site, i) => {
         if (i) {
@@ -177,7 +177,9 @@ async function build() {
         const detail = widget.addStack();
         detail.bottomAlignContent();
         detail.addSpacer(24);
-        addText(detail, site.goal || "", { font: Font.systemFont(11), textColor: MUTED });
+        const top = site.source ? `top: ${site.source}` : null;
+        addText(detail, [site.goal, top].filter(Boolean).join(" · "), { font: Font.systemFont(11), textColor: MUTED })
+            .minimumScaleFactor = 0.8;
         detail.addSpacer();
         detail.addImage(bars(site.bars, site.accent));
     });

@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { getSecret } from "astro:env/server";
 import { lastDays } from "@/lib/analytics/day";
 import { SITE } from "@/siteConfig";
-import { countryName, traffic, type DayTraffic, type Row } from "@/lib/analytics/stats";
+import { attribution, attributionRows, countryName, traffic, type DayTraffic, type Row } from "@/lib/analytics/stats";
 import { searchSummary, type SearchSummary } from "@/lib/analytics/search-console";
 import { dashboardFor } from "@/lib/analytics/dashboards";
 
@@ -23,14 +23,15 @@ export interface SiteSummary {
     /** Visitors in the same span just before this one (for Today: yesterday up to this time). */
     previousVisitors: number;
     daily: DayTraffic[];
-    referrers: Row[];
+    /** Visitors by where their visits came from: UTM source, else referring site, else Direct. */
+    attribution: Row[];
     countries: Row[];
     conversions: Row[];
     /** Google Search Console; null when no service account key is configured. */
     search: SearchSummary | null;
 }
 
-type Site = Omit<SiteSummary, "totals" | "previousVisitors" | "daily" | "referrers" | "countries" | "conversions" | "search">;
+type Site = Omit<SiteSummary, "totals" | "previousVisitors" | "daily" | "attribution" | "countries" | "conversions" | "search">;
 
 /**
  * The range as ms timestamps: from midnight (site time) on its first day to now, plus the same span
@@ -74,7 +75,7 @@ async function d1Summary(db: D1Database, table: "pageviews" | "people", days: nu
         );
 
     const { previous } = periods(days);
-    const [totals, returning, previousVisitors, daily, referrers, countries] = await Promise.all([
+    const [totals, returning, previousVisitors, daily, sources, countries] = await Promise.all([
         all<{ views: number; visitors: number; engaged: number | null }>(
             `SELECT COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors, AVG(NULLIF(engaged, 0)) AS engaged
              FROM ${table} WHERE day >= ? AND not_found = 0`,
@@ -92,7 +93,7 @@ async function d1Summary(db: D1Database, table: "pageviews" | "people", days: nu
             previous.until,
         ),
         traffic(days, db, table),
-        top("referrer"),
+        attributionRows(db, table, since, 5),
         top("country"),
     ]);
 
@@ -100,7 +101,7 @@ async function d1Summary(db: D1Database, table: "pageviews" | "people", days: nu
         totals: { ...totals[0], returning: returning[0]?.n ?? 0 },
         previousVisitors: previousVisitors[0]?.n ?? 0,
         daily,
-        referrers: referrers.map((r) => (r.label === "Unknown" ? { ...r, label: "Direct" } : r)),
+        attribution: sources,
         countries: countries.map((c) => ({ ...c, label: countryName(c.label === "Unknown" ? null : c.label) })),
         all,
         since,
@@ -281,7 +282,7 @@ async function remotepmjobs(days: number): Promise<Omit<SiteSummary, "search">> 
     const dayOf = (column: string) => `date(${column} / 1000 + ${offset}, 'unixepoch')`;
     const day = dayOf("at");
 
-    const [totals, previousVisitors, engaged, returning, daily, referrers, countries, conversions] = await turso<any>([
+    const [totals, previousVisitors, engaged, returning, daily, sources, countries, conversions] = await turso<any>([
         {
             sql: `SELECT COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors
                   FROM web_events WHERE ${where} AND name = 'pageview'`,
@@ -318,7 +319,8 @@ async function remotepmjobs(days: number): Promise<Omit<SiteSummary, "search">> 
             args: [since],
         },
         {
-            sql: `SELECT COALESCE(referrer_host, 'Direct') AS label, COUNT(DISTINCT visitor_hash) AS count
+            // A page view from another page on the site is channel "internal"; the rest start a visit.
+            sql: `SELECT ${attribution("utm_source", "referrer_host")} AS label, COUNT(DISTINCT visitor_hash) AS count
                   FROM web_events WHERE ${where} AND name = 'pageview' AND channel != 'internal'
                   GROUP BY label ORDER BY count DESC LIMIT 5`,
             args: [since],
@@ -344,7 +346,7 @@ async function remotepmjobs(days: number): Promise<Omit<SiteSummary, "search">> 
         totals: { ...totals[0], returning: returning[0]?.n ?? 0, engaged: engaged[0]?.seconds ?? null },
         previousVisitors: previousVisitors[0]?.n ?? 0,
         daily: chartBars(days, daily),
-        referrers,
+        attribution: sources,
         countries: (countries as Row[]).map((r) => ({ ...r, label: countryName(r.label === "Unknown" ? null : r.label) })),
         conversions: [
             { label: "Apply clicks", count: c.applies },
@@ -389,7 +391,7 @@ async function bibleplan(days: number): Promise<Omit<SiteSummary, "search">> {
         and anon_id not in (select anon_id from public.events where anon_id is not null and user_id in (select id from staff))),
       views as (select * from counted where name = 'pageview' and created_at >= ${at(since)}),
       -- Where a visit came from is stored on its first page view only.
-      visits as (select distinct on (session_id) anon_id, referrer from views order by session_id, created_at)
+      visits as (select distinct on (session_id) anon_id, ${attribution()} as source from views order by session_id, created_at)
       select json_build_object(
         'views', (select count(*)::int from views),
         'visitors', (select count(distinct anon_id)::int from views),
@@ -403,7 +405,7 @@ async function bibleplan(days: number): Promise<Omit<SiteSummary, "search">> {
             ${days === 1 ? `extract(hour from created_at at time zone '${tz}')::int` : "null"} as hour,
             count(*)::int as views, count(distinct anon_id)::int as visitors
           from views group by 1, 2) d),
-        'referrers', ${top("visits", "referrer")},
+        'attribution', ${top("visits", "source")},
         'countries', ${top("views", "country")},
         'signups', (select count(*)::int from auth.users where created_at >= ${at(since)} and ${notStaff("id")}),
         -- plans.created_at has no time zone; it's UTC.
@@ -431,7 +433,7 @@ async function bibleplan(days: number): Promise<Omit<SiteSummary, "search">> {
     if (!response.ok) throw new Error(`supabase http ${response.status}: ${(await response.text()).slice(0, 200)}`);
     const [{ summary: s }] = (await response.json()) as [{ summary: {
         views: number; visitors: number; returning: number; previousVisitors: number;
-        daily: DayTraffic[]; referrers: Row[]; countries: Row[];
+        daily: DayTraffic[]; attribution: Row[]; countries: Row[];
         signups: number; plans: number; checked: number; readers: number; engaged: number | null;
     } }];
 
@@ -440,7 +442,7 @@ async function bibleplan(days: number): Promise<Omit<SiteSummary, "search">> {
         totals: { views: s.views, visitors: s.visitors, returning: s.returning, engaged: s.engaged },
         previousVisitors: s.previousVisitors,
         daily: chartBars(days, s.daily),
-        referrers: s.referrers.map((r) => (r.label === "Unknown" ? { ...r, label: "Direct" } : r)),
+        attribution: s.attribution,
         countries: s.countries.map((c) => ({ ...c, label: countryName(c.label === "Unknown" ? null : c.label) })),
         conversions: [
             { label: "Sign-ups", count: s.signups },

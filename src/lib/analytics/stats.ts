@@ -51,8 +51,9 @@ export interface VisitStep {
 export interface Visit {
     start: number;
     place: string;
+    /** Where the visit came from: its UTM source, else the referring site; null for direct. */
     referrer: string | null;
-    /** UTM tags from the visit's first page, as "source / medium (campaign, content, term)". */
+    /** The rest of the first page's UTM tags (medium, campaign, content, term), comma-separated. */
     campaign: string | null;
     /** 1 for this visitor's first visit; visitor hashes reset monthly, so this counts within the month. */
     number: number;
@@ -63,6 +64,38 @@ export interface Visit {
 }
 
 const VISIT_GAP = 30 * 60_000;
+
+/** A host or UTM source, lowercased and without "www.", or NULL when empty. Valid in SQLite and Postgres. */
+const normalized = (column: string) =>
+    `CASE WHEN LOWER(TRIM(${column})) LIKE 'www.%' THEN SUBSTR(LOWER(TRIM(${column})), 5) ELSE NULLIF(LOWER(TRIM(${column})), '') END`;
+
+/**
+ * SQL for where a visit came from: its UTM source when the link was tagged (ChatGPT and others tag
+ * their links but send no referrer), else the referring site, else Direct. Both are normalized, so
+ * utm_source=chatgpt.com and a chatgpt.com referrer land on one row.
+ */
+export const attribution = (utm = "utm_source", referrer = "referrer") =>
+    `COALESCE(${normalized(utm)}, ${normalized(referrer)}, 'Direct')`;
+
+/** The same rule in code, for one visit. */
+const attributionOf = (utm: string | null, referrer: string | null): string | null =>
+    utm?.trim().toLowerCase().replace(/^www\./, "") || referrer || null;
+
+/**
+ * Visitors by where their visits came from, top `limit`. Only a visit's first page view says where
+ * it came from (later ones have no referrer or tags), so this looks at those: page views with no
+ * earlier one by the same visitor in the last 30 minutes.
+ */
+export const attributionRows = (db: D1Database, table: string, since: string, limit: number) =>
+    query(db)<Row>(
+        `WITH v AS (SELECT visitor, ts, ${attribution()} AS label,
+                           LAG(ts) OVER (PARTITION BY visitor ORDER BY ts) AS prev
+                    FROM ${table} WHERE day >= ? AND not_found = 0)
+         SELECT label, COUNT(DISTINCT visitor) AS count FROM v
+         WHERE prev IS NULL OR ts - prev > ${VISIT_GAP}
+         GROUP BY label ORDER BY count DESC LIMIT ${limit}`,
+        since,
+    );
 
 const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
 export function countryName(code: string | null): string {
@@ -164,7 +197,7 @@ export async function report(site: Dashboard, days: number | null) {
         );
     const otherClicks = site.clicks.map((c) => `AND substr(name, 1, ${c.prefix.length}) != '${c.prefix}'`).join(" ");
 
-    const [totals, returning, frequency, daily, pages, referrers, campaigns, cities, countries, devices,
+    const [totals, returning, frequency, daily, pages, sources, campaigns, cities, countries, devices,
         browsers, systems, languages, outbound, searches, copies, clicks, kinds, notFound, visits] = await Promise.all([
         all<{ views: number; visitors: number; scroll: number | null; engaged: number | null }>(
             `SELECT COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors,
@@ -195,7 +228,7 @@ export async function report(site: Dashboard, days: number | null) {
              GROUP BY path ORDER BY views DESC LIMIT 30`,
             since,
         ),
-        counted("referrer"),
+        attributionRows(db, table, since, 10),
         all<Row>(
             `SELECT utm_source || COALESCE(' / ' || utm_medium, '') AS label, COUNT(DISTINCT visitor) AS count,
                     NULLIF(TRIM(COALESCE(MAX(utm_campaign), '') || ' ' || COALESCE(MAX(utm_content), '') || ' '
@@ -235,7 +268,7 @@ export async function report(site: Dashboard, days: number | null) {
     ]);
 
     const lists: List[] = [
-        { title: "Referrers", rows: referrers.map((r) => (r.label === "Unknown" ? { ...r, label: "Direct" } : r)) },
+        { title: "Attribution", rows: sources },
         {
             title: "Days visited",
             rows: frequency,
@@ -308,15 +341,13 @@ async function recentVisits(site: Dashboard, count: number, since: string): Prom
     for (const v of views.toReversed()) {
         let current = open.get(v.visitor);
         if (!current || v.ts - current.last > VISIT_GAP) {
-            const tags = [v.utm_campaign, v.utm_content, v.utm_term].filter(Boolean).join(", ");
+            const tags = [v.utm_medium, v.utm_campaign, v.utm_content, v.utm_term].filter(Boolean).join(", ");
             const visit = {
                 visitor: v.visitor,
                 start: v.ts,
                 place: [v.city, v.region, v.country && countryName(v.country)].filter(Boolean).join(", ") || "Unknown place",
-                referrer: v.referrer,
-                campaign: v.utm_source
-                    ? `${v.utm_source}${v.utm_medium ? ` / ${v.utm_medium}` : ""}${tags ? ` (${tags})` : ""}`
-                    : null,
+                referrer: attributionOf(v.utm_source, v.referrer),
+                campaign: tags || null,
                 number: 1,
                 device: v.device,
                 pages: 0,

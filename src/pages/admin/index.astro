@@ -171,7 +171,7 @@ const rows = sites.map((site) => {
                 <TrafficChart data={site.daily} visitors={site.totals.visitors} caption={false} />
 
                 <div class="grid gap-x-10 gap-y-8 sm:grid-cols-2">
-                    <StatList title="Referrers" rows={site.referrers} level={3} />
+                    <StatList title="Attribution" rows={site.attribution} level={3} />
                     <StatList title="Countries" rows={site.countries} level={3} />
                     <StatList title="Conversions" rows={site.conversions} level={3} />
                     {site.search && (site.search.error ? (

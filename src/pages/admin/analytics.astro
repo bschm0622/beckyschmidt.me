@@ -92,9 +92,8 @@ const stepsOf = (v: Visit) =>
 const summary = (v: Visit, steps: VisitStep[]) =>
     [
         v.place,
-        v.referrer && `from ${v.referrer}`,
+        v.referrer && `from ${v.referrer}${v.campaign ? ` (${v.campaign})` : ""}`,
         !v.referrer && steps.find((s) => s.referrer) && `then from ${steps.find((s) => s.referrer)!.referrer}`,
-        v.campaign && `via ${v.campaign}`,
         v.device,
         steps.length === 1 && engagement(steps[0]),
     ]
@@ -173,7 +172,7 @@ const headline = [
             {data.lists.map((l, i) => (
                 <>
                     <StatList title={l.title} rows={l.rows} empty={l.empty} note={l.note} />
-                    {/* Google searches sit right after referrers: the other way people find the site. */}
+                    {/* Google searches sit right after attribution: the other way people find the site. */}
                     {i === 0 && search && (search.error ? (
                         <section class="space-y-2">
                             <h2 class="text-xs uppercase tracking-wide text-muted-foreground">Google searches</h2>
