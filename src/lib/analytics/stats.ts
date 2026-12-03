@@ -275,7 +275,11 @@ export async function report(site: Dashboard, days: number | null) {
             note: "Visitors are recognized within a calendar month, so someone who comes back next month counts as new.",
         },
         ...site.clicks.map((c, i) => ({ title: c.title, rows: kinds[i] })),
-        { title: "Outbound clicks", rows: outbound },
+        // The label is already the hostname, so the detail keeps only the path (none for a site's home page).
+        {
+            title: "Outbound clicks",
+            rows: outbound.map((r) => ({ ...r, detail: r.detail?.replace(/^https?:\/\/[^/]+/, "").replace(/^\/$/, "") || undefined })),
+        },
         // Search targets are palette ids like "note:/notes/x/"; keep the path.
         ...(site.searches ? [{ title: "Searches", rows: searches.map((r) => ({ ...r, detail: r.detail?.replace(/^\w+:/, "") })) }] : []),
         { title: site.clicks.length ? "Other clicks" : "Clicks", rows: clicks.map((r) => ({ ...r, label: site.clickNames[r.label] ?? r.label })) },

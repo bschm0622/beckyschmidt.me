@@ -27,10 +27,10 @@ const max = Math.max(...rows.map((r) => r.count), 1);
                 {rows.map((r, i) => (
                     <li class:list={["relative flex items-baseline justify-between gap-4 rounded-md px-2 py-1.5 text-sm", i >= 5 && "group-data-[state=closed]/more:hidden"]}>
                         <span class="absolute inset-y-0 left-0 rounded-md bg-(--bar)/25 dark:bg-(--bar)/35" style={`width: ${(r.count / max) * 100}%`} aria-hidden="true" />
-                        {/* A long label truncates on its own, so the detail after it stays visible. */}
-                        <span class="relative flex min-w-0 items-baseline gap-1" title={r.detail ? `${r.label} · ${r.detail}` : r.label}>
-                            <span class="min-w-0 truncate text-foreground">{r.label}</span>
-                            {r.detail && <span class="shrink-0 text-faint-foreground">· {r.detail}</span>}
+                        {/* The label keeps its width up to 70% of the row and the detail truncates in what's left, so a long URL can't push the row past the screen. */}
+                        <span class="relative flex min-w-0 flex-1 items-baseline gap-1" title={r.detail ? `${r.label} · ${r.detail}` : r.label}>
+                            <span class="max-w-[70%] shrink-0 truncate text-foreground">{r.label}</span>
+                            {r.detail && <span class="min-w-0 truncate text-faint-foreground">· {r.detail}</span>}
                         </span>
                         <span class="relative shrink-0 tabular-nums text-muted-foreground">{r.count.toLocaleString("en-US")}</span>
                     </li>
