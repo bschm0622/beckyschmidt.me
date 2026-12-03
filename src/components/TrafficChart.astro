@@ -1,7 +1,8 @@
 ---
-// Page views as bars, one per day (or per hour of today, when the data carries hours); hover or focus a bar
-// for its numbers (a tap focuses the bar, which shows them on a phone). Used on the colophon and the
-// admin analytics pages.
+// Page views (or visitors) as bars, one per day (or per hour of today, when the data carries hours); hover or focus a bar
+// for its numbers (a tap focuses the bar, which shows them on a phone). Bars that carry `before` get a shaded
+// bar behind them for what they're compared with: the same hour yesterday, or the same day a week earlier.
+// Used on the colophon and the admin analytics pages.
 import type { DayTraffic } from "@/lib/analytics/stats";
 
 interface Props {
@@ -10,16 +11,21 @@ interface Props {
     visitors: number;
     /** Show the "n views · n visitors" line; off where those totals are already on the page. */
     caption?: boolean;
+    /** What sets a bar's height; the admin pages compare visitors, the colophon shows views. */
+    metric?: "views" | "visitors";
 }
 
-const { data, visitors: totalVisitors, caption = true } = Astro.props;
-const max = Math.max(...data.map((d) => d.views), 1);
+const { data, visitors: totalVisitors, caption = true, metric = "views" } = Astro.props;
+const max = Math.max(...data.map((d) => Math.max(d[metric], d.before?.[metric] ?? 0)), 1);
+const compared = data.some((d) => d.before);
 const totalViews = data.reduce((sum, d) => sum + d.views, 0);
 const hourly = data[0]?.hour !== undefined;
-const label = ({ day, hour }: DayTraffic) =>
+const label = ({ day, hour }: Pick<DayTraffic, "day" | "hour">) =>
     hour !== undefined
         ? `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`
         : new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+/** What the shaded bars are, for the key and the tips. */
+const beforeLabel = (b: { day: string }) => (hourly ? "Yesterday" : label(b));
 const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 ---
 
@@ -28,29 +34,39 @@ const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word
     <figcaption class:list={[caption ? "mb-3 text-sm text-muted-foreground tabular-nums" : "sr-only"]}>
         {plural(totalViews, "view")} · {plural(totalVisitors, "visitor")}
     </figcaption>
-    <div class:list={["flex h-32 items-end", data.length <= 90 && "gap-0.5"]} role="list" aria-label={hourly ? "Page views per hour" : "Page views per day"}>
+    <div class:list={["flex h-32 items-end", data.length <= 90 && "gap-0.5"]} role="list" aria-label={`${metric === "views" ? "Page views" : "Visitors"} per ${hourly ? "hour" : "day"}`}>
         {data.map((d) => (
             <div
                 class="group relative flex h-full flex-1 items-end outline-none"
                 role="listitem"
                 tabindex="0"
-                aria-label={`${label(d)}: ${plural(d.views, "view")}, ${plural(d.visitors, "visitor")}`}
+                aria-label={`${label(d)}: ${plural(d.views, "view")}, ${plural(d.visitors, "visitor")}${d.before ? `; ${beforeLabel(d.before)}: ${plural(d.before.views, "view")}, ${plural(d.before.visitors, "visitor")}` : ""}`}
             >
+                {d.before && d.before[metric] > 0 && (
+                    <div class="absolute inset-x-0 bottom-0 rounded-t-sm bg-foreground/10" style={`height: ${Math.max((d.before[metric] / max) * 100, 3)}%`} />
+                )}
                 <div
                     class:list={[
-                        "w-full rounded-t-sm transition-colors",
-                        d.views ? "bg-(--bar)/40 group-hover:bg-(--bar)/75 group-focus:bg-(--bar)/75 dark:bg-(--bar)/55" : "bg-foreground/8",
+                        "relative w-full rounded-t-sm transition-colors",
+                        d[metric] ? "bg-(--bar)/40 group-hover:bg-(--bar)/75 group-focus:bg-(--bar)/75 dark:bg-(--bar)/55" : "bg-foreground/8",
                     ]}
-                    style={`height: ${d.views ? Math.max((d.views / max) * 100, 3) : 1.5}%`}
+                    style={`height: ${d[metric] ? Math.max((d[metric] / max) * 100, 3) : 1.5}%`}
                 />
                 <div class="traffic-tip pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-xs text-background group-hover:block group-focus:block">
                     {label(d)} · {plural(d.views, "view")} · {plural(d.visitors, "visitor")}
+                    {d.before && <span class="block opacity-70">{beforeLabel(d.before)} · {plural(d.before.views, "view")} · {plural(d.before.visitors, "visitor")}</span>}
                 </div>
             </div>
         ))}
     </div>
     <div class="mt-2 flex justify-between text-xs text-faint-foreground tabular-nums">
         <span>{label(data[0])}</span>
+        {compared && (
+            <span class="flex items-center gap-1.5">
+                <span class="size-2.5 rounded-xs bg-foreground/10" aria-hidden="true" />
+                {hourly ? "Yesterday" : "Week before"}
+            </span>
+        )}
         <span>{label(data[data.length - 1])}</span>
     </div>
 </figure>

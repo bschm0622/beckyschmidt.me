@@ -168,7 +168,7 @@ const rows = sites.map((site) => {
                     </Button>
                 </div>
 
-                <TrafficChart data={site.daily} visitors={site.totals.visitors} caption={false} />
+                <TrafficChart data={site.daily} visitors={site.totals.visitors} caption={false} metric="visitors" />
 
                 <div class="grid gap-x-10 gap-y-8 sm:grid-cols-2">
                     <StatList title="Attribution" rows={site.attribution} level={3} />

@@ -10,6 +10,8 @@ export interface DayTraffic {
     hour?: number;
     views: number;
     visitors: number;
+    /** What this bar is compared with (see `chartBars`), drawn as a shaded bar behind it. */
+    before?: { day: string; views: number; visitors: number };
 }
 
 export interface Row {
@@ -122,25 +124,62 @@ export async function dailyTraffic(days: number, db = env.DB, table = "pageviews
     return range.map((day) => byDay.get(day) ?? { day, views: 0, visitors: 0 });
 }
 
-/** Today hour by hour, all 24 hours, in the site's time zone. */
-export async function hourlyTraffic(db = env.DB, table = "pageviews"): Promise<DayTraffic[]> {
-    const day = siteDay(new Date());
-    const rows = await query(db)<{ ts: number; visitor: string }>(
-        `SELECT ts, visitor FROM ${table} WHERE day = ? AND not_found = 0`,
-        day,
-    );
-    const hours = Array.from({ length: 24 }, (_, hour) => ({ day, hour, views: 0, visitors: new Set<string>() }));
-    for (const r of rows) {
-        const h = hours[siteHour(r.ts)];
-        h.views++;
-        h.visitors.add(r.visitor);
+/**
+ * How many days back a range's chart is compared with: Today against yesterday, hour by hour, and
+ * 7 days against the week before, day by day. Longer ranges aren't compared.
+ */
+const comparedWith = (days: number) => (days === 1 || days === 7 ? days : 0);
+
+/** The first day a range's chart needs rows from, including the days it's compared with. */
+export const chartSince = (days: number) => lastDays(days + comparedWith(days))[0];
+
+/**
+ * The chart's bars from a site's rows grouped by day (and by hour for Today, where rows carry `hour`),
+ * zero-filled: today's 24 hours for Today, otherwise one per day. Rows should start at `chartSince`,
+ * so each bar can carry the one it's compared with.
+ */
+export function chartBars(days: number, rows: DayTraffic[]): DayTraffic[] {
+    const key = (day: string, hour?: number | null) => (hour == null ? day : `${day} ${Number(hour)}`);
+    const byKey = new Map(rows.map((r) => [key(r.day, r.hour), r]));
+    const at = (day: string, hour?: number) => {
+        const r = byKey.get(key(day, hour));
+        return { day, views: r?.views ?? 0, visitors: r?.visitors ?? 0 };
+    };
+    const shift = comparedWith(days);
+    const range = lastDays(days + shift);
+    if (days === 1) {
+        const [yesterday, today] = range;
+        return Array.from({ length: 24 }, (_, hour) => ({ ...at(today, hour), hour, before: at(yesterday, hour) }));
     }
-    return hours.map((h) => ({ ...h, visitors: h.visitors.size }));
+    return range.slice(shift).map((day, i) => (shift ? { ...at(day), before: at(range[i]) } : at(day)));
 }
 
-/** The chart for a range: hours for Today, days otherwise. */
-export const traffic = (days: number, db = env.DB, table = "pageviews") =>
-    days === 1 ? hourlyTraffic(db, table) : dailyTraffic(days, db, table);
+/** The admin chart for a range on the shared pageviews schema: hours for Today, days otherwise. */
+export async function traffic(days: number, db = env.DB, table = "pageviews"): Promise<DayTraffic[]> {
+    const since = chartSince(days);
+    if (days !== 1) {
+        const rows = await query(db)<DayTraffic>(
+            `SELECT day, COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors
+             FROM ${table} WHERE day >= ? AND not_found = 0 GROUP BY day`,
+            since,
+        );
+        return chartBars(days, rows);
+    }
+    // Hours are in the site's time zone, which SQLite doesn't know, so they're counted here.
+    const rows = await query(db)<{ day: string; ts: number; visitor: string }>(
+        `SELECT day, ts, visitor FROM ${table} WHERE day >= ? AND not_found = 0`,
+        since,
+    );
+    const hours = new Map<string, { day: string; hour: number; views: number; visitors: Set<string> }>();
+    for (const r of rows) {
+        const hour = siteHour(r.ts);
+        const h = hours.get(`${r.day} ${hour}`) ?? { day: r.day, hour, views: 0, visitors: new Set<string>() };
+        h.views++;
+        h.visitors.add(r.visitor);
+        hours.set(`${r.day} ${hour}`, h);
+    }
+    return chartBars(days, [...hours.values()].map((h) => ({ ...h, visitors: h.visitors.size })));
+}
 
 interface PublicTraffic {
     days: DayTraffic[];

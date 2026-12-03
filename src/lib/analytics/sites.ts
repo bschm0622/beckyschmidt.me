@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { getSecret } from "astro:env/server";
 import { lastDays } from "@/lib/analytics/day";
 import { SITE } from "@/siteConfig";
-import { attribution, attributionRows, countryName, traffic, type DayTraffic, type Row } from "@/lib/analytics/stats";
+import { attribution, attributionRows, chartBars, chartSince, countryName, traffic, type DayTraffic, type Row } from "@/lib/analytics/stats";
 import { searchSummary, type SearchSummary } from "@/lib/analytics/search-console";
 import { dashboardFor } from "@/lib/analytics/dashboards";
 
@@ -35,27 +35,14 @@ type Site = Omit<SiteSummary, "totals" | "previousVisitors" | "daily" | "attribu
 
 /**
  * The range as ms timestamps: from midnight (site time) on its first day to now, plus the same span
- * just before it, ending at this time of day `days` days ago.
+ * just before it, ending at this time of day `days` days ago, and where the chart's rows start.
  */
 function periods(days: number) {
     const now = Date.now();
     const since = Date.parse(`${lastDays(days)[0]}T00:00:00Z`) - utcOffsetSeconds() * 1000;
     const shift = days * 86_400_000;
-    return { since, previous: { since: since - shift, until: now - shift } };
-}
-
-/**
- * The chart's bars from a site's grouped rows, zero-filled: today's 24 hours for Today (rows carry
- * `hour`), otherwise one per day.
- */
-function chartBars(days: number, rows: DayTraffic[]): DayTraffic[] {
-    if (days === 1) {
-        const day = lastDays(1)[0];
-        const byHour = new Map(rows.map((r) => [Number(r.hour), r]));
-        return Array.from({ length: 24 }, (_, hour) => ({ day, hour, views: byHour.get(hour)?.views ?? 0, visitors: byHour.get(hour)?.visitors ?? 0 }));
-    }
-    const byDay = new Map(rows.map((r) => [r.day, r]));
-    return lastDays(days).map((day) => ({ day, views: byDay.get(day)?.views ?? 0, visitors: byDay.get(day)?.visitors ?? 0 }));
+    const chart = Date.parse(`${chartSince(days)}T00:00:00Z`) - utcOffsetSeconds() * 1000;
+    return { since, chart, previous: { since: since - shift, until: now - shift } };
 }
 
 /**
@@ -277,7 +264,7 @@ async function remotepmjobs(days: number): Promise<Omit<SiteSummary, "search">> 
         dashboard: "https://analytics.remotepmjobs.com",
     };
     const offset = utcOffsetSeconds();
-    const { since, previous } = periods(days);
+    const { since, chart, previous } = periods(days);
     const where = "vertical = 'pm' AND is_bot = 0 AND at >= ?";
     const dayOf = (column: string) => `date(${column} / 1000 + ${offset}, 'unixepoch')`;
     const day = dayOf("at");
@@ -311,12 +298,12 @@ async function remotepmjobs(days: number): Promise<Omit<SiteSummary, "search">> 
         },
         {
             sql: days === 1
-                ? `SELECT CAST(strftime('%H', at / 1000 + ${offset}, 'unixepoch') AS INTEGER) AS hour,
+                ? `SELECT ${day} AS day, CAST(strftime('%H', at / 1000 + ${offset}, 'unixepoch') AS INTEGER) AS hour,
                           COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors
-                   FROM web_events WHERE ${where} AND name = 'pageview' GROUP BY hour`
+                   FROM web_events WHERE ${where} AND name = 'pageview' GROUP BY day, hour`
                 : `SELECT ${day} AS day, COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors
                    FROM web_events WHERE ${where} AND name = 'pageview' GROUP BY day`,
-            args: [since],
+            args: [chart],
         },
         {
             // A page view from another page on the site is channel "internal"; the rest start a visit.
@@ -374,7 +361,7 @@ async function bibleplan(days: number): Promise<Omit<SiteSummary, "search">> {
         url: "https://www.bibleplan.app",
         dashboard: "https://www.bibleplan.app/admin/analytics",
     };
-    const { since, previous } = periods(days);
+    const { since, chart, previous } = periods(days);
     const tz = SITE.location.timeZone.replace(/'/g, "");
     const at = (ms: number) => `to_timestamp(${Math.floor(ms / 1000)})`;
     const day = (column: string) => `(${column} at time zone '${tz}')::date`;
@@ -390,6 +377,8 @@ async function bibleplan(days: number): Promise<Omit<SiteSummary, "search">> {
       counted as (select * from public.events where (user_id is null or ${notStaff("user_id")})
         and anon_id not in (select anon_id from public.events where anon_id is not null and user_id in (select id from staff))),
       views as (select * from counted where name = 'pageview' and created_at >= ${at(since)}),
+      -- The chart also covers the span it's compared with.
+      charted as (select * from counted where name = 'pageview' and created_at >= ${at(chart)}),
       -- Where a visit came from is stored on its first page view only.
       visits as (select distinct on (session_id) anon_id, ${attribution()} as source from views order by session_id, created_at)
       select json_build_object(
@@ -404,7 +393,7 @@ async function bibleplan(days: number): Promise<Omit<SiteSummary, "search">> {
           select ${day("created_at")}::text as day,
             ${days === 1 ? `extract(hour from created_at at time zone '${tz}')::int` : "null"} as hour,
             count(*)::int as views, count(distinct anon_id)::int as visitors
-          from views group by 1, 2) d),
+          from charted group by 1, 2) d),
         'attribution', ${top("visits", "source")},
         'countries', ${top("views", "country")},
         'signups', (select count(*)::int from auth.users where created_at >= ${at(since)} and ${notStaff("id")}),
