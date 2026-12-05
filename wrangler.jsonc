@@ -39,6 +39,13 @@
       "database_name": "ceopaycheck",
       "database_id": "c0dccd53-0032-4569-b2f3-42380b92d008",
       "remote": true
+    },
+    // Cosmetology School Guide's analytics (the cosmetology-schools repo), same schema, read the same way.
+    {
+      "binding": "CSG_DB",
+      "database_name": "cosmetologyschools",
+      "database_id": "72b09d1f-36d7-4696-8162-21543ec720c9",
+      "remote": true
     }
   ],
   "observability": {

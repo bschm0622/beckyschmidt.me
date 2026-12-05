@@ -170,6 +170,36 @@ async function ceopaycheck(days: number): Promise<Omit<SiteSummary, "search">> {
     };
 }
 
+/** Cosmetology School Guide runs the same tracker; its key actions are reaching a school by its website, phone or map. */
+async function cosmetologyschoolguide(days: number): Promise<Omit<SiteSummary, "search">> {
+    const site: Site = {
+        id: "cosmetologyschoolguide",
+        name: "Cosmetology School Guide",
+        icon: "/project-icons/cosmetologyschoolguide.svg",
+        accent: dashboardFor("cosmetologyschoolguide").accent,
+        url: "https://cosmetologyschoolguide.com",
+        dashboard: "/admin/analytics?site=cosmetologyschoolguide",
+    };
+    const { all, since, ...summary } = await d1Summary(env.CSG_DB, "people", days);
+    // Outbound events: `call` for a tap on a school's phone number, `google.com` for Directions, `email`, else a school's site.
+    const [e] = await all<{ sites: number; calls: number; directions: number }>(
+        `SELECT COALESCE(SUM(name NOT IN ('call', 'email', 'google.com')), 0) AS sites,
+                COALESCE(SUM(name = 'call'), 0) AS calls,
+                COALESCE(SUM(name = 'google.com'), 0) AS directions
+         FROM events WHERE day >= ? AND type = 'outbound' AND pageview IN (SELECT id FROM people)`,
+        since,
+    );
+    return {
+        ...site,
+        ...summary,
+        conversions: [
+            { label: "School website clicks", count: e.sites },
+            { label: "Calls", count: e.calls },
+            { label: "Directions", count: e.directions },
+        ],
+    };
+}
+
 async function beckyschmidt(days: number): Promise<Omit<SiteSummary, "search">> {
     const site: Site = {
         id: "beckyschmidt",
@@ -453,6 +483,7 @@ export async function siteSummaries(days: number, { search: withSearch = true } 
         { summary: remotepmjobs, host: "remotepmjobs.com" },
         { summary: welldesignedsites, host: "welldesignedsites.com" },
         { summary: ceopaycheck, host: "ceopaycheck.com" },
+        { summary: cosmetologyschoolguide, host: "cosmetologyschoolguide.com" },
         { summary: beckyschmidt, host: "beckyschmidt.me" },
     ];
     const sites = all.map(({ summary }) => summary(days));

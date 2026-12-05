@@ -1,5 +1,5 @@
 // Server-only: the sites whose full dashboard lives at /admin/analytics. This site and the two that run
-// the same tracker on the same D1 schema (welldesignedsites, CEO Paycheck); each keeps recording its own
+// the same tracker on the same D1 schema (welldesignedsites, CEO Paycheck, Cosmetology School Guide); each keeps recording its own
 // visits, and this only ever reads (SELECTs) their databases. BiblePlan and Remote PM Jobs are built
 // differently and keep their own dashboards.
 import { env } from "cloudflare:workers";
@@ -76,6 +76,18 @@ export const DASHBOARDS: Dashboard[] = [
             },
             { prefix: "search-miss:", title: "Searches with no match", step: (d) => ({ text: `Searched "${d}", no match` }) },
         ],
+        clickNames: {},
+        searches: false,
+    },
+    {
+        id: "cosmetologyschoolguide",
+        name: "Cosmetology School Guide",
+        icon: "/project-icons/cosmetologyschoolguide.svg",
+        host: "cosmetologyschoolguide.com",
+        accent: "#c2410c",
+        db: () => env.CSG_DB,
+        table: "people",
+        clicks: [],
         clickNames: {},
         searches: false,
     },
