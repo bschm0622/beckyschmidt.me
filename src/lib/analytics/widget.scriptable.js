@@ -86,24 +86,26 @@ function trend(stack, change) {
     cell.addSpacer();
 }
 
-/** Icon, name (unless the widget is small), visitors and their change. */
-function siteRow(parent, site, image, { name }) {
+/** Icon, name (unless the widget is small), visitors and their change. `compact` fits six or more sites. */
+function siteRow(parent, site, image, { name, compact = false }) {
     const row = parent.addStack();
     row.centerAlignContent();
+    const side = compact ? 14 : 16;
+    const font = compact ? 12 : 13;
     if (image) {
         const img = row.addImage(image);
-        img.imageSize = new Size(16, 16);
+        img.imageSize = new Size(side, side);
         img.cornerRadius = 4;
     } else {
         const dot = row.addStack();
-        dot.size = new Size(16, 16);
+        dot.size = new Size(side, side);
         dot.cornerRadius = 4;
         dot.backgroundColor = new Color(site.accent || "#8e8e93");
     }
     row.addSpacer(8);
-    if (name) addText(row, site.name).minimumScaleFactor = 0.8;
+    if (name) addText(row, site.name, { font: Font.systemFont(font) }).minimumScaleFactor = 0.8;
     row.addSpacer();
-    addText(row, site.visitors.toLocaleString("en-US"), { font: Font.semiboldSystemFont(13) });
+    addText(row, site.visitors.toLocaleString("en-US"), { font: Font.semiboldSystemFont(font) });
     row.addSpacer(6);
     trend(row, site.change);
     return row;
@@ -153,9 +155,11 @@ async function build() {
 
     if (family === "small" || family === "medium") {
         header(widget, data, offline, family === "medium" ? "visitors" : null);
+        // Five rows fit with room to spare; six or more need tighter rows to stay inside the widget.
+        const compact = data.sites.length > 5;
         data.sites.forEach((site, i) => {
-            if (i) widget.addSpacer(5);
-            siteRow(widget, site, images[i], { name: family === "medium" });
+            if (i) widget.addSpacer(compact ? 2 : 5);
+            siteRow(widget, site, images[i], { name: family === "medium", compact });
         });
         widget.addSpacer();
         return widget;
