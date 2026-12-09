@@ -16,13 +16,14 @@ const { ranges, current, sites } = Astro.props;
 
 <div class:list={["flex flex-wrap items-center gap-3", sites ? "justify-between" : "justify-end"]}>
     {sites && (
-        <Select defaultValue={sites.current} data-query-param="site">
+        <Select defaultValue={sites.current} data-query-param="site" class="min-w-0 flex-1 sm:flex-none">
             {/*
-              Wide enough for the longest name, since the menu matches the button's width. The button shows the
-              picked name as text, so the current site's icon goes in before it (picking reloads the page).
+              Wide enough for the longest name, since the menu matches the button's width; on a phone it takes the
+              row's width beside the range picker, and the narrowest phones drop the icon to fit the name. The button
+              shows the picked name as text, so the current site's icon goes in before it (picking reloads the page).
             */}
-            <SelectTrigger size="sm" aria-label="Site" class="w-56">
-                <img src={sites.options.find((s) => s.key === sites.current)?.icon} alt="" class="size-4 shrink-0 rounded-sm" />
+            <SelectTrigger size="sm" aria-label="Site" class="w-full whitespace-nowrap sm:w-64">
+                <img src={sites.options.find((s) => s.key === sites.current)?.icon} alt="" class="size-4 shrink-0 rounded-sm max-[389px]:hidden" />
                 <SelectValue />
             </SelectTrigger>
             <SelectContent size="sm">
