@@ -3,6 +3,8 @@
 declare module "cloudflare:workers" {
     /** WDS_DB, CP_DB and CSG_DB are welldesignedsites', CEO Paycheck's and Cosmetology School Guide's analytics databases, read by /admin. */
     export const env: { DB: D1Database; WDS_DB: D1Database; CP_DB: D1Database; CSG_DB: D1Database };
+    /** Keeps the request's Worker alive until `promise` settles, after the response has gone out. */
+    export function waitUntil(promise: Promise<unknown>): void;
 }
 
 interface D1PreparedStatement {

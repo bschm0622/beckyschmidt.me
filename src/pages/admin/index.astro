@@ -23,6 +23,11 @@ const RANGES = [
 ] as const;
 const range = RANGES.find((r) => r.key === Astro.url.searchParams.get("range")) ?? RANGES[0];
 const sites = signedIn ? await siteSummaries(range.days) : [];
+// Hovering a link already prefetches its page; this lets the click reuse that copy (see analytics.astro).
+if (signedIn) {
+    Astro.response.headers.set("Cache-Control", "private, max-age=30");
+    Astro.response.headers.set("Vary", "Cookie");
+}
 /** The site's day, so "+N new" counts start over each morning. */
 const today = lastDays(1)[0];
 

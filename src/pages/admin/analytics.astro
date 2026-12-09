@@ -12,6 +12,10 @@ import { searchSummary } from "@/lib/analytics/search-console";
 import { SITE } from "@/siteConfig";
 
 if (!isAuthenticated(Astro.request)) return Astro.redirect("/admin");
+// Hovering a link already prefetches its page; this lets the click reuse that copy instead of loading it
+// again. Private, so only this browser keeps it, and varied on the cookie, so signing out drops it.
+Astro.response.headers.set("Cache-Control", "private, max-age=30");
+Astro.response.headers.set("Vary", "Cookie");
 
 const RANGES = [
     { key: "today", label: "Today", days: 1 },
