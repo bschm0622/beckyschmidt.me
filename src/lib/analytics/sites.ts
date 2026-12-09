@@ -291,7 +291,7 @@ async function remotepmjobs(days: number): Promise<Omit<SiteSummary, "search">> 
         icon: "/project-icons/remotepmjobs.png",
         accent: "#1f6f4e",
         url: "https://remotepmjobs.com",
-        dashboard: "https://analytics.remotepmjobs.com",
+        dashboard: "https://remotepmjobs.com/admin/analytics",
     };
     const offset = utcOffsetSeconds();
     const { since, chart, previous } = periods(days);
