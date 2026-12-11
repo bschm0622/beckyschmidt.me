@@ -84,7 +84,7 @@ export const DASHBOARDS: Dashboard[] = [
         name: "Cosmetology School Guide",
         icon: "/project-icons/cosmetologyschoolguide.svg",
         host: "cosmetologyschoolguide.com",
-        accent: "#c2410c",
+        accent: "#005e70",
         db: () => env.CSG_DB,
         table: "people",
         clicks: [],
