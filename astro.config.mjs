@@ -63,6 +63,12 @@ export default defineConfig({
         context: "server",
         optional: true,
       }),
+      // Bing Webmaster Tools API key (one per account, covers every verified site), for /admin.
+      BING_WEBMASTER_KEY: envField.string({
+        access: "secret",
+        context: "server",
+        optional: true,
+      }),
       GITHUB_OWNER: envField.string({
         access: "public",
         context: "server",

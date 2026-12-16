@@ -1,55 +1,14 @@
 // Server-only: Google Search Console numbers for /admin, read with a service account that Becky added
 // as a Restricted user on each property. The key is the account's JSON file, in GSC_SERVICE_ACCOUNT.
-import { waitUntil } from "cloudflare:workers";
 import { getSecret } from "astro:env/server";
-import type { Row } from "@/lib/analytics/stats";
+import { cachedSummary, emptySummary, queryRow, type SearchSummary } from "@/lib/analytics/search-cache";
 
-export interface SearchSummary {
-    clicks: number;
-    impressions: number;
-    /** Average position in results, weighted by impressions; null with no impressions. */
-    position: number | null;
-    /** Top searches by impressions; `detail` holds clicks, only when there were some. */
-    queries: Row[];
-    /** Latest day with data, YYYY-MM-DD in Pacific time (Google's day); null when there's none. */
-    through: string | null;
-    error?: string;
-}
+export type { SearchSummary };
 
 const API = "https://www.googleapis.com/webmasters/v3";
-/** How long a summary counts as fresh. Google's numbers lag a day or two anyway. */
-const FRESH_MS = 30 * 60_000;
-/** Past fresh, a summary up to this old is still shown while a newer one loads in the background. */
-const STALE_MS = 12 * 60 * 60_000;
 
 let token: { value: string; expires: number } | null = null;
 let properties: string[] | null = null;
-type Cached = { at: number; data: SearchSummary };
-/** This isolate's copy. Isolates come and go, so summaries also live in the data center's cache (`shared`). */
-const memory = new Map<string, Cached>();
-const refreshing = new Map<string, Promise<SearchSummary>>();
-
-// A key the Worker never serves; the Cache API only needs a URL to file entries under.
-const sharedKey = (key: string) => `https://search-console.cache/${encodeURIComponent(key)}`;
-const shared = async () => {
-    try {
-        return await caches.open("search-console");
-    } catch {
-        return null; // No Cache API (some dev setups): fall back to memory only.
-    }
-};
-
-async function readShared(key: string): Promise<Cached | null> {
-    const response = await (await shared())?.match(sharedKey(key)).catch(() => undefined);
-    return response ? ((await response.json()) as Cached) : null;
-}
-
-async function writeShared(key: string, entry: Cached) {
-    const response = new Response(JSON.stringify(entry), {
-        headers: { "Content-Type": "application/json", "Cache-Control": `max-age=${STALE_MS / 1000}` },
-    });
-    await (await shared())?.put(sharedKey(key), response).catch(() => {});
-}
 
 const base64url = (bytes: Uint8Array) =>
     btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -120,46 +79,15 @@ const pacificDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Ang
 /**
  * Clicks, impressions, position and top searches for the last `days` of Google's (Pacific) days,
  * including the fresh, not-yet-final data. Null when no key is configured; failures come back as
- * `error` so one site can't break the page. Google takes up to a second or two, so a summary that's
- * no longer fresh is shown as it is while a newer one loads for next time.
+ * `error` so one site can't break the page.
  */
 export async function searchSummary(host: string, days: number): Promise<SearchSummary | null> {
     if (!getSecret("GSC_SERVICE_ACCOUNT")) return null;
-    const key = `${host}|${days}`;
-    let cached = memory.get(key);
-    if (!cached || Date.now() - cached.at >= FRESH_MS) {
-        const stored = await readShared(key);
-        if (stored && (!cached || stored.at > cached.at)) memory.set(key, (cached = stored));
-    }
-    const age = cached ? Date.now() - cached.at : Infinity;
-    if (cached && age < FRESH_MS) return cached.data;
-    if (cached && age < STALE_MS) {
-        waitUntil(refresh(host, days).catch(() => {}));
-        return cached.data;
-    }
-    return refresh(host, days);
-}
-
-/** Loads a summary from Google and caches it; one load per key at a time. */
-function refresh(host: string, days: number): Promise<SearchSummary> {
-    const key = `${host}|${days}`;
-    let pending = refreshing.get(key);
-    if (!pending) {
-        pending = load(host, days).then(async (data) => {
-            if (!data.error) {
-                const entry = { at: Date.now(), data };
-                memory.set(key, entry);
-                await writeShared(key, entry);
-            }
-            return data;
-        }).finally(() => refreshing.delete(key));
-        refreshing.set(key, pending);
-    }
-    return pending;
+    return cachedSummary(`google|${host}|${days}`, () => load(host, days));
 }
 
 async function load(host: string, days: number): Promise<SearchSummary> {
-    const empty: SearchSummary = { clicks: 0, impressions: 0, position: null, queries: [], through: null };
+    const empty = emptySummary();
     try {
         const property = await propertyFor(host);
         if (!property) return { ...empty, error: "The service account hasn't been added to this property." };
@@ -183,11 +111,7 @@ async function load(host: string, days: number): Promise<SearchSummary> {
             queries: (byQuery.rows ?? [])
                 .sort((a, b) => b.impressions - a.impressions || b.clicks - a.clicks)
                 .slice(0, 5)
-                .map((r) => ({
-                    label: r.keys[0],
-                    count: r.impressions,
-                    detail: r.clicks ? `${r.clicks.toLocaleString("en-US")} ${r.clicks === 1 ? "click" : "clicks"}` : undefined,
-                })),
+                .map((r) => queryRow(r.keys[0], r.impressions, r.clicks)),
             through: dayRows.map((r) => r.keys[0]).sort().at(-1) ?? null,
         };
         return data;

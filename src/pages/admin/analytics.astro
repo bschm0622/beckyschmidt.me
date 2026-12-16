@@ -4,11 +4,13 @@ import AdminLayout from "@/layouts/AdminLayout.astro";
 import RangeBar from "@/components/RangeBar.astro";
 import TrafficChart from "@/components/TrafficChart.astro";
 import StatList from "@/components/StatList.astro";
+import SearchList from "@/components/SearchList.astro";
 import ShowMore from "@/components/ShowMore.astro";
 import { isAuthenticated } from "@/lib/session";
 import { report, type Visit, type VisitStep } from "@/lib/analytics/stats";
 import { DASHBOARDS, dashboardFor } from "@/lib/analytics/dashboards";
 import { searchSummary } from "@/lib/analytics/search-console";
+import { bingSummary } from "@/lib/analytics/bing-webmaster";
 import { SITE } from "@/siteConfig";
 
 if (!isAuthenticated(Astro.request)) return Astro.redirect("/admin");
@@ -26,21 +28,12 @@ const RANGES = [
 ] as const;
 const range = RANGES.find((r) => r.key === Astro.url.searchParams.get("range")) ?? RANGES[0];
 const site = dashboardFor(Astro.url.searchParams.get("site"));
-// Google keeps about 16 months of search data, so "all time" asks for that much.
-const [data, search] = await Promise.all([report(site, range.days), searchSummary(site.host, range.days ?? 480)]);
-const shortDay = (day: string) =>
-    new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const searchNote =
-    search && !search.error
-        ? [
-              plural(search.clicks, "click", "clicks"),
-              plural(search.impressions, "impression", "impressions"),
-              search.position !== null && `avg position ${search.position.toFixed(1)}`,
-              search.through && `through ${shortDay(search.through)}`,
-          ].filter(Boolean).join(" · ")
-        : undefined;
-
+// Google keeps about 16 months of search data, so "all time" asks for that much (Bing keeps about 6).
+const [data, search, bing] = await Promise.all([
+    report(site, range.days),
+    searchSummary(site.host, range.days ?? 480),
+    bingSummary(site.host, range.days ?? 480),
+]);
 const duration = (seconds: number | null) => {
     if (!seconds) return "–";
     const s = Math.round(seconds);
@@ -176,15 +169,9 @@ const headline = [
             {data.lists.map((l, i) => (
                 <>
                     <StatList title={l.title} rows={l.rows} empty={l.empty} note={l.note} />
-                    {/* Google searches sit right after attribution: the other way people find the site. */}
-                    {i === 0 && search && (search.error ? (
-                        <section class="space-y-2">
-                            <h2 class="text-xs uppercase tracking-wide text-muted-foreground">Google searches</h2>
-                            <p class="text-sm text-faint-foreground">{search.error}</p>
-                        </section>
-                    ) : (
-                        <StatList title="Google searches (impressions)" rows={search.queries} empty="No searches in this range." note={searchNote} />
-                    ))}
+                    {/* Searches sit right after attribution: the other way people find the site. */}
+                    {i === 0 && search && <SearchList engine="Google" summary={search} />}
+                    {i === 0 && bing && <SearchList engine="Bing" summary={bing} />}
                 </>
             ))}
         </div>

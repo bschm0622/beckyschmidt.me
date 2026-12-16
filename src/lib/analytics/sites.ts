@@ -6,6 +6,7 @@ import { lastDays } from "@/lib/analytics/day";
 import { SITE } from "@/siteConfig";
 import { attribution, attributionRows, chartBars, chartSince, countryName, traffic, type DayTraffic, type Row } from "@/lib/analytics/stats";
 import { searchSummary, type SearchSummary } from "@/lib/analytics/search-console";
+import { bingSummary } from "@/lib/analytics/bing-webmaster";
 import { dashboardFor } from "@/lib/analytics/dashboards";
 
 export interface SiteSummary {
@@ -29,9 +30,11 @@ export interface SiteSummary {
     conversions: Row[];
     /** Google Search Console; null when no service account key is configured. */
     search: SearchSummary | null;
+    /** Bing Webmaster Tools; null when no API key is configured. */
+    bing: SearchSummary | null;
 }
 
-type Site = Omit<SiteSummary, "totals" | "previousVisitors" | "daily" | "attribution" | "countries" | "conversions" | "search">;
+type Site = Omit<SiteSummary, "totals" | "previousVisitors" | "daily" | "attribution" | "countries" | "conversions" | "search" | "bing">;
 
 /**
  * The range as ms timestamps: from midnight (site time) on its first day to now, plus the same span
@@ -99,7 +102,7 @@ async function d1Summary(db: D1Database, table: "pageviews" | "people", days: nu
 const ofVisitors = (rows: Row[], visitors: number) =>
     rows.map((r) => ({ ...r, detail: visitors ? `${Math.round((r.count / visitors) * 100)}% of visitors` : undefined }));
 
-async function welldesignedsites(days: number): Promise<Omit<SiteSummary, "search">> {
+async function welldesignedsites(days: number): Promise<Omit<SiteSummary, "search" | "bing">> {
     const site: Site = {
         id: "welldesignedsites",
         name: "Well Designed Sites",
@@ -140,7 +143,7 @@ async function welldesignedsites(days: number): Promise<Omit<SiteSummary, "searc
 }
 
 /** CEO Paycheck runs welldesignedsites' tracker; its key action is the organization search. */
-async function ceopaycheck(days: number): Promise<Omit<SiteSummary, "search">> {
+async function ceopaycheck(days: number): Promise<Omit<SiteSummary, "search" | "bing">> {
     const site: Site = {
         id: "ceopaycheck",
         name: "CEO Paycheck",
@@ -171,7 +174,7 @@ async function ceopaycheck(days: number): Promise<Omit<SiteSummary, "search">> {
 }
 
 /** Cosmetology School Guide runs the same tracker; its key actions are reaching a school by its website, phone or map. */
-async function cosmetologyschoolguide(days: number): Promise<Omit<SiteSummary, "search">> {
+async function cosmetologyschoolguide(days: number): Promise<Omit<SiteSummary, "search" | "bing">> {
     const site: Site = {
         id: "cosmetologyschoolguide",
         name: "Cosmetology School Guide",
@@ -201,7 +204,7 @@ async function cosmetologyschoolguide(days: number): Promise<Omit<SiteSummary, "
 }
 
 /** Find Montessori Floor Beds runs the same tracker; its key action is a click through to a store (affiliate links). */
-async function findmontessorifloorbeds(days: number): Promise<Omit<SiteSummary, "search">> {
+async function findmontessorifloorbeds(days: number): Promise<Omit<SiteSummary, "search" | "bing">> {
     const site: Site = {
         id: "findmontessorifloorbeds",
         name: "Find Montessori Floor Beds",
@@ -228,7 +231,7 @@ async function findmontessorifloorbeds(days: number): Promise<Omit<SiteSummary, 
     };
 }
 
-async function beckyschmidt(days: number): Promise<Omit<SiteSummary, "search">> {
+async function beckyschmidt(days: number): Promise<Omit<SiteSummary, "search" | "bing">> {
     const site: Site = {
         id: "beckyschmidt",
         name: "Personal site",
@@ -312,7 +315,7 @@ function utcOffsetSeconds(): number {
  * Its visitor hash reset daily until 2026-12-01 and monthly after, so visitors and returning visitors
  * are only comparable with the other sites from December on.
  */
-async function remotepmjobs(days: number): Promise<Omit<SiteSummary, "search">> {
+async function remotepmjobs(days: number): Promise<Omit<SiteSummary, "search" | "bing">> {
     const site: Site = {
         id: "remotepmjobs",
         name: "Remote PM Jobs",
@@ -410,7 +413,7 @@ async function remotepmjobs(days: number): Promise<Omit<SiteSummary, "search">> 
  */
 const BIBLEPLAN_PROJECT = "szpufgqjhqnfsjdkcrba";
 
-async function bibleplan(days: number): Promise<Omit<SiteSummary, "search">> {
+async function bibleplan(days: number): Promise<Omit<SiteSummary, "search" | "bing">> {
     const site: Site = {
         id: "bibleplan",
         name: "BiblePlan",
@@ -502,7 +505,7 @@ async function bibleplan(days: number): Promise<Omit<SiteSummary, "search">> {
 
 /**
  * Every site's summary for the last `days` days, in the order the page shows them. The phone widget
- * passes `search: false`, since it doesn't show Google numbers and that call is the slowest.
+ * passes `search: false`, since it doesn't show search-engine numbers and those calls are the slowest.
  */
 export async function siteSummaries(days: number, { search: withSearch = true } = {}): Promise<SiteSummary[]> {
     const all = [
@@ -517,9 +520,10 @@ export async function siteSummaries(days: number, { search: withSearch = true } 
     ];
     const sites = all.map(({ summary }) => summary(days));
     const hosts = all.map(({ host }) => host);
-    const [traffic, search] = await Promise.all([
+    const [traffic, search, bing] = await Promise.all([
         Promise.all(sites),
         Promise.all(hosts.map((host) => (withSearch ? searchSummary(host, days) : null))),
+        Promise.all(hosts.map((host) => (withSearch ? bingSummary(host, days) : null))),
     ]);
-    return traffic.map((site, i) => ({ ...site, search: search[i] }));
+    return traffic.map((site, i) => ({ ...site, search: search[i], bing: bing[i] }));
 }

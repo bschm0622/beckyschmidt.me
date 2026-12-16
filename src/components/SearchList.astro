@@ -1,0 +1,33 @@
+---
+// A search engine's top searches for /admin, with clicks, impressions, position and how current the numbers
+// are underneath; or, when the engine couldn't be read for this site, why not.
+import StatList from "@/components/StatList.astro";
+import type { SearchSummary } from "@/lib/analytics/search-cache";
+
+interface Props {
+    engine: "Google" | "Bing";
+    summary: SearchSummary;
+    level?: 2 | 3;
+}
+
+const { engine, summary, level = 2 } = Astro.props;
+const Heading = `h${level}` as const;
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const shortDay = (day: string) =>
+    new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const note = [
+    plural(summary.clicks, "click", "clicks"),
+    plural(summary.impressions, "impression", "impressions"),
+    summary.position !== null && `avg position ${summary.position.toFixed(1)}`,
+    summary.through && `through ${shortDay(summary.through)}`,
+].filter(Boolean).join(" · ");
+---
+
+{summary.error ? (
+    <section class="space-y-2">
+        <Heading class="text-xs uppercase tracking-wide text-muted-foreground">{engine} searches</Heading>
+        <p class="text-sm text-faint-foreground">{summary.error}</p>
+    </section>
+) : (
+    <StatList title={`${engine} searches (impressions)`} rows={summary.queries} empty="No searches in this range." level={level} note={note} />
+)}

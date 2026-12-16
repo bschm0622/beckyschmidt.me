@@ -6,12 +6,12 @@ import RangeBar from "@/components/RangeBar.astro";
 import AdminLogin from "@/components/AdminLogin.tsx";
 import TrafficChart from "@/components/TrafficChart.astro";
 import StatList from "@/components/StatList.astro";
+import SearchList from "@/components/SearchList.astro";
 import { Button } from "@/components/starwind/button";
 import ArrowUpRight from "@tabler/icons/outline/arrow-up-right.svg";
 import { isAuthenticated } from "@/lib/session";
 import { siteSummaries } from "@/lib/analytics/sites";
 import { lastDays } from "@/lib/analytics/day";
-import type { SearchSummary } from "@/lib/analytics/search-console";
 
 const signedIn = isAuthenticated(Astro.request);
 
@@ -42,16 +42,6 @@ const duration = (seconds: number | null) => {
 /** Whole-percent change from the previous span; null when there was nothing to compare against. */
 const change = (now: number, before: number) => (before ? Math.round(((now - before) / before) * 100) : null);
 
-const shortDay = (day: string) =>
-    new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const searchNote = (s: SearchSummary) =>
-    [
-        plural(s.clicks, "click", "clicks"),
-        plural(s.impressions, "impression", "impressions"),
-        s.position !== null && `avg position ${s.position.toFixed(1)}`,
-        s.through && `through ${shortDay(s.through)}`,
-    ].filter(Boolean).join(" · ");
-
 /** Each site's headline numbers, with its visitor change from the previous span as an arrow and percent. */
 const rows = sites.map((site) => {
     const pct = change(site.totals.visitors, site.previousVisitors);
@@ -67,6 +57,7 @@ const rows = sites.map((site) => {
         plural(site.totals.views, "view", "views"),
         time && `${time} on a page`,
         site.search && !site.search.error && plural(site.search.clicks, "Google click", "Google clicks"),
+        site.bing && !site.bing.error && plural(site.bing.clicks, "Bing click", "Bing clicks"),
     ].filter(Boolean).join(" · ");
     // A dashboard on this site opens on the same range.
     const dashboard = site.dashboard ?? site.url;
@@ -97,7 +88,7 @@ const rows = sites.map((site) => {
               under a site's name ("+3 visitors · +1 conversion") is filled in by the script below: what came in
               since this browser last opened the page.
             */}
-            <div class="grid grid-cols-[auto_1fr_auto_1fr] text-sm tabular-nums sm:grid-cols-[auto_1fr_auto_1fr_1fr] sm:whitespace-nowrap lg:grid-cols-[auto_1fr_auto_repeat(4,1fr)]" data-sites data-day={today} data-range={range.key}>
+            <div class="grid grid-cols-[auto_1fr_auto_1fr] text-sm tabular-nums sm:grid-cols-[auto_1fr_auto_1fr_1fr] sm:whitespace-nowrap lg:grid-cols-[auto_1fr_auto_repeat(5,1fr)]" data-sites data-day={today} data-range={range.key}>
                 <div class="col-span-full grid grid-cols-subgrid pb-2 text-xs uppercase tracking-wide text-muted-foreground" aria-hidden="true">
                     <span>Site</span>
                     <span class="pl-4 text-right">Visitors</span>
@@ -106,6 +97,7 @@ const rows = sites.map((site) => {
                     <span class="hidden pl-4 text-right sm:block">Views</span>
                     <span class="hidden pl-4 text-right lg:block">Time on page</span>
                     <span class="hidden pl-4 text-right lg:block">Google clicks</span>
+                    <span class="hidden pl-4 text-right lg:block">Bing clicks</span>
                 </div>
                 {rows.map(({ site, trend, goal, href, external }) => (
                     <a
@@ -142,6 +134,9 @@ const rows = sites.map((site) => {
                         <span class="hidden pl-4 text-right text-muted-foreground lg:block">
                             {site.search && !site.search.error ? number(site.search.clicks) : "–"}
                         </span>
+                        <span class="hidden pl-4 text-right text-muted-foreground lg:block">
+                            {site.bing && !site.bing.error ? number(site.bing.clicks) : "–"}
+                        </span>
                     </a>
                 ))}
             </div>
@@ -151,7 +146,7 @@ const rows = sites.map((site) => {
 
         {/*
           A snapshot only for the sites whose full dashboard lives elsewhere (BiblePlan, Remote PM Jobs);
-          the others have theirs under Dashboards, Google searches included.
+          the others have theirs under Dashboards, Google and Bing searches included.
         */}
         {rows.filter((r) => r.external).map(({ site, more, href, external }) => (
             <section
@@ -179,20 +174,8 @@ const rows = sites.map((site) => {
                     <StatList title="Attribution" rows={site.attribution} level={3} />
                     <StatList title="Countries" rows={site.countries} level={3} />
                     <StatList title="Conversions" rows={site.conversions} level={3} />
-                    {site.search && (site.search.error ? (
-                        <section class="space-y-2">
-                            <h3 class="text-xs uppercase tracking-wide text-muted-foreground">Google searches</h3>
-                            <p class="text-sm text-faint-foreground">{site.search.error}</p>
-                        </section>
-                    ) : (
-                        <StatList
-                            title="Google searches (impressions)"
-                            rows={site.search.queries}
-                            empty="No searches in this range."
-                            level={3}
-                            note={searchNote(site.search)}
-                        />
-                    ))}
+                    {site.search && <SearchList engine="Google" summary={site.search} level={3} />}
+                    {site.bing && <SearchList engine="Bing" summary={site.bing} level={3} />}
                 </div>
             </section>
         ))}
