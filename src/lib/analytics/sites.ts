@@ -200,6 +200,34 @@ async function cosmetologyschoolguide(days: number): Promise<Omit<SiteSummary, "
     };
 }
 
+/** Find Montessori Floor Beds runs the same tracker; its key action is a click through to a store (affiliate links). */
+async function findmontessorifloorbeds(days: number): Promise<Omit<SiteSummary, "search">> {
+    const site: Site = {
+        id: "findmontessorifloorbeds",
+        name: "Find Montessori Floor Beds",
+        icon: "/project-icons/findmontessorifloorbeds.svg",
+        accent: dashboardFor("findmontessorifloorbeds").accent,
+        url: "https://findmontessorifloorbeds.com",
+        dashboard: "/admin/analytics?site=findmontessorifloorbeds",
+    };
+    const { all, since, ...summary } = await d1Summary(env.FMFB_DB, "people", days);
+    // Outbound events are named by the store's hostname (sprout-kids.com, amazon.com, etsy.com...); `email` is the contact link.
+    const [e] = await all<{ stores: number; shoppers: number }>(
+        `SELECT COALESCE(SUM(name <> 'email'), 0) AS stores,
+                COUNT(DISTINCT CASE WHEN name <> 'email' THEN visitor END) AS shoppers
+         FROM events WHERE day >= ? AND type = 'outbound' AND pageview IN (SELECT id FROM people)`,
+        since,
+    );
+    return {
+        ...site,
+        ...summary,
+        conversions: [
+            { label: "Store clicks", count: e.stores },
+            { label: "Visitors who clicked a store", count: e.shoppers },
+        ],
+    };
+}
+
 async function beckyschmidt(days: number): Promise<Omit<SiteSummary, "search">> {
     const site: Site = {
         id: "beckyschmidt",
@@ -484,6 +512,7 @@ export async function siteSummaries(days: number, { search: withSearch = true } 
         { summary: welldesignedsites, host: "welldesignedsites.com" },
         { summary: ceopaycheck, host: "ceopaycheck.com" },
         { summary: cosmetologyschoolguide, host: "cosmetologyschoolguide.com" },
+        { summary: findmontessorifloorbeds, host: "findmontessorifloorbeds.com" },
         { summary: beckyschmidt, host: "beckyschmidt.me" },
     ];
     const sites = all.map(({ summary }) => summary(days));

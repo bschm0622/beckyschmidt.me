@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <defs>
+    <mask id="moon-cut">
+      <rect x="0" y="0" width="400" height="320" fill="#fff" />
+      <circle cx="238" cy="66" r="47" fill="#000" />
+    </mask>
+  </defs>
+  <circle cx="200" cy="200" r="200" fill="#fff" />
+  <g transform="translate(200 204) scale(0.94) translate(-178 -142)">
+    <circle cx="212" cy="90" r="56" fill="#dcbf9c" mask="url(#moon-cut)" />
+    <rect x="44" y="192" width="262" height="36" fill="#b9cad8" />
+    <path d="M56 189A44 42 0 0 1 144 189Z" fill="#b9cad8" />
+    <g fill="#53687c">
+      <path d="M20 252V131a14 14 0 0 1 28 0V252Z" />
+      <path d="M40 181H290A45 45 0 0 1 335 226V252H305V226A15 29 0 0 0 290 197H40Z" />
+      <rect x="34" y="225" width="290" height="27" />
+    </g>
+    <path d="M56 189A44 42 0 0 1 144 189" fill="none" stroke="#53687c" stroke-width="15" stroke-linecap="round" />
+  </g>
+</svg>

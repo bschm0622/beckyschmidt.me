@@ -1,8 +1,8 @@
 // Minimal types for the Worker bindings the site uses. Wrangler's generated runtime types
 // (`wrangler types`) clash with the DOM lib the rest of the site compiles against.
 declare module "cloudflare:workers" {
-    /** WDS_DB, CP_DB and CSG_DB are welldesignedsites', CEO Paycheck's and Cosmetology School Guide's analytics databases, read by /admin. */
-    export const env: { DB: D1Database; WDS_DB: D1Database; CP_DB: D1Database; CSG_DB: D1Database };
+    /** WDS_DB, CP_DB, CSG_DB and FMFB_DB are welldesignedsites', CEO Paycheck's, Cosmetology School Guide's and Find Montessori Floor Beds' analytics databases, read by /admin. */
+    export const env: { DB: D1Database; WDS_DB: D1Database; CP_DB: D1Database; CSG_DB: D1Database; FMFB_DB: D1Database };
     /** Keeps the request's Worker alive until `promise` settles, after the response has gone out. */
     export function waitUntil(promise: Promise<unknown>): void;
 }
