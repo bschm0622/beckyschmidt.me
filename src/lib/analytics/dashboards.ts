@@ -1,5 +1,5 @@
 // Server-only: the sites whose full dashboard lives at /admin/analytics. This site and the two that run
-// the same tracker on the same D1 schema (welldesignedsites, CEO Paycheck, Cosmetology School Guide, Find Montessori Floor Beds); each keeps recording its own
+// the same tracker on the same D1 schema (welldesignedsites, CEO Paycheck, Cosmetology School Guide, Find Montessori Floor Beds, Quick Tip Calculator); each keeps recording its own
 // visits, and this only ever reads (SELECTs) their databases. BiblePlan and Remote PM Jobs are built
 // differently and keep their own dashboards.
 import { env } from "cloudflare:workers";
@@ -98,6 +98,18 @@ export const DASHBOARDS: Dashboard[] = [
         host: "findmontessorifloorbeds.com",
         accent: "#53687c",
         db: () => env.FMFB_DB,
+        table: "people",
+        clicks: [],
+        clickNames: {},
+        searches: false,
+    },
+    {
+        id: "quicktipcalculator",
+        name: "Quick Tip Calculator",
+        icon: "/project-icons/quicktipcalculator.svg",
+        host: "quick-tip-calculator.com",
+        accent: "#00bc99",
+        db: () => env.QTC_DB,
         table: "people",
         clicks: [],
         clickNames: {},

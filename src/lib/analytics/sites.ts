@@ -231,6 +231,29 @@ async function findmontessorifloorbeds(days: number): Promise<Omit<SiteSummary, 
     };
 }
 
+/** Quick Tip Calculator runs the same tracker; it has no key action yet beyond reading, so outbound clicks stand in. */
+async function quicktipcalculator(days: number): Promise<Omit<SiteSummary, "search" | "bing">> {
+    const site: Site = {
+        id: "quicktipcalculator",
+        name: "Quick Tip Calculator",
+        icon: "/project-icons/quicktipcalculator.svg",
+        accent: dashboardFor("quicktipcalculator").accent,
+        url: "https://quick-tip-calculator.com",
+        dashboard: "/admin/analytics?site=quicktipcalculator",
+    };
+    const { all, since, ...summary } = await d1Summary(env.QTC_DB, "people", days);
+    const [e] = await all<{ outbound: number }>(
+        `SELECT COALESCE(SUM(type = 'outbound'), 0) AS outbound
+         FROM events WHERE day >= ? AND pageview IN (SELECT id FROM people)`,
+        since,
+    );
+    return {
+        ...site,
+        ...summary,
+        conversions: [{ label: "Outbound clicks", count: e.outbound }],
+    };
+}
+
 async function beckyschmidt(days: number): Promise<Omit<SiteSummary, "search" | "bing">> {
     const site: Site = {
         id: "beckyschmidt",
@@ -516,6 +539,7 @@ export async function siteSummaries(days: number, { search: withSearch = true } 
         { summary: ceopaycheck, host: "ceopaycheck.com" },
         { summary: cosmetologyschoolguide, host: "cosmetologyschoolguide.com" },
         { summary: findmontessorifloorbeds, host: "findmontessorifloorbeds.com" },
+        { summary: quicktipcalculator, host: "quick-tip-calculator.com" },
         { summary: beckyschmidt, host: "beckyschmidt.me" },
     ];
     const sites = all.map(({ summary }) => summary(days));

@@ -53,6 +53,13 @@
       "database_name": "findmontessorifloorbeds",
       "database_id": "8ef25db4-61a1-420a-8c49-863cedce6ff2",
       "remote": true
+    },
+    // Quick Tip Calculator's analytics (the tip-calculator repo), same schema, read the same way.
+    {
+      "binding": "QTC_DB",
+      "database_name": "quicktipcalculator",
+      "database_id": "39af7d8d-3ca4-486d-8950-e86fc693e50b",
+      "remote": true
     }
   ],
   "observability": {
