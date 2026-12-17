@@ -46,24 +46,6 @@ async function icon(site) {
     return fm.fileExists(path) ? fm.readImage(path) : null;
 }
 
-/** Visitors per hour (today) or per day (7 days) as small bars in the site's color; empty ones as a dash. */
-function bars(values, accent) {
-    const width = values.length > 12 ? 3 : 9;
-    const gap = values.length > 12 ? 1 : 3;
-    const height = 14;
-    const ctx = new DrawContext();
-    ctx.size = new Size(values.length * (width + gap) - gap, height);
-    ctx.opaque = false;
-    ctx.respectScreenScale = true;
-    const max = Math.max(...values, 1);
-    values.forEach((v, i) => {
-        const h = v ? Math.max(2, (v / max) * height) : 1;
-        ctx.setFillColor(v ? new Color(accent || "#8e8e93") : new Color("#8e8e93", 0.4));
-        ctx.fillRect(new Rect(i * (width + gap), height - h, width, h));
-    });
-    return ctx.getImage();
-}
-
 function addText(stack, value, { font = Font.systemFont(13), textColor = TEXT } = {}) {
     const text = stack.addText(value);
     text.font = font;
@@ -72,64 +54,74 @@ function addText(stack, value, { font = Font.systemFont(13), textColor = TEXT } 
     return text;
 }
 
-function trend(stack, change) {
-    // A fixed width keeps the arrows in a column.
+function addIcon(stack, site, image, side) {
+    if (image) {
+        const img = stack.addImage(image);
+        img.imageSize = new Size(side, side);
+        img.cornerRadius = 4;
+        return;
+    }
+    const dot = stack.addStack();
+    dot.size = new Size(side, side);
+    dot.cornerRadius = 4;
+    dot.backgroundColor = new Color(site.accent || "#8e8e93");
+}
+
+/** The change from the previous span as an arrow and percent, in a fixed-width cell so they line up. */
+function trend(stack, change, { width = 44, size = 11 } = {}) {
     const cell = stack.addStack();
-    cell.size = new Size(52, 0);
+    cell.size = new Size(width, 0);
+    cell.addSpacer();
     if (change !== null) {
         const arrow = change > 0 ? "↑" : change < 0 ? "↓" : "";
         addText(cell, `${arrow}${Math.abs(change)}%`, {
-            font: Font.systemFont(11),
+            font: Font.systemFont(size),
             textColor: change > 0 ? UP : change < 0 ? DOWN : MUTED,
         }).minimumScaleFactor = 0.7;
     }
-    cell.addSpacer();
 }
 
-/** Icon, name (unless the widget is small), visitors and their change. `compact` fits six or more sites. */
-function siteRow(parent, site, image, { name, compact = false }) {
-    const row = parent.addStack();
-    row.centerAlignContent();
-    const side = compact ? 14 : 16;
-    const font = compact ? 12 : 13;
-    if (image) {
-        const img = row.addImage(image);
-        img.imageSize = new Size(side, side);
-        img.cornerRadius = 4;
-    } else {
-        const dot = row.addStack();
-        dot.size = new Size(side, side);
-        dot.cornerRadius = 4;
-        dot.backgroundColor = new Color(site.accent || "#8e8e93");
-    }
-    row.addSpacer(8);
-    if (name) addText(row, site.name, { font: Font.systemFont(font) }).minimumScaleFactor = 0.8;
-    row.addSpacer();
-    addText(row, site.visitors.toLocaleString("en-US"), { font: Font.semiboldSystemFont(font) });
-    row.addSpacer(6);
-    trend(row, site.change);
-    return row;
-}
-
-function header(widget, data, offline, note) {
+function header(widget, data, offline, { total = true } = {}) {
     const head = widget.addStack();
-    addText(head, data.label, { font: Font.semiboldSystemFont(11) });
+    head.centerAlignContent();
+    addText(head, data.label, { font: Font.semiboldSystemFont(12) });
+    const visitors = data.sites.reduce((sum, s) => sum + s.visitors, 0);
+    if (total) addText(head, ` · ${visitors.toLocaleString("en-US")} visitors`, { font: Font.systemFont(12), textColor: MUTED });
     head.addSpacer();
     const time = new DateFormatter();
     time.useShortTimeStyle();
     const when = time.string(new Date(data.fetched));
-    addText(head, [note, offline ? `offline · ${when}` : when].filter(Boolean).join(" · "), {
-        font: Font.systemFont(11),
+    addText(head, total ? (offline ? `offline · ${when}` : when) : visitors.toLocaleString("en-US"), {
+        font: Font.systemFont(12),
         textColor: MUTED,
     });
-    widget.addSpacer(8);
+    widget.addSpacer(10);
+}
+
+/**
+ * Sites in two columns, top to bottom then left to right; `cell` fills one site's half of a row. Rows are
+ * spaced by the widget, like the large layout's, so they spread down its full height.
+ */
+function columns(widget, data, images, cell, gap) {
+    const half = Math.ceil(data.sites.length / 2);
+    for (let r = 0; r < half; r++) {
+        if (r) widget.addSpacer();
+        const row = widget.addStack();
+        [r, r + half].forEach((i, c) => {
+            if (c) row.addSpacer(gap);
+            const box = row.addStack();
+            box.centerAlignContent();
+            if (data.sites[i]) cell(box, data.sites[i], images[i]);
+            else box.addSpacer();
+        });
+    }
 }
 
 async function build() {
     const family = config.widgetFamily || "large";
     const widget = new ListWidget();
     widget.backgroundColor = color("#ffffff", "#1c1c1e");
-    widget.setPadding(14, 16, 14, 16);
+    widget.setPadding(16, 16, 16, 16);
     widget.url = `${SITE}/admin?range=${range}`;
     widget.refreshAfterDate = new Date(Date.now() + 15 * 60_000);
 
@@ -153,37 +145,44 @@ async function build() {
         return widget;
     }
 
-    if (family === "small" || family === "medium") {
-        header(widget, data, offline, family === "medium" ? "visitors" : null);
-        // Five rows fit with room to spare; six or more need tighter rows to stay inside the widget.
-        const compact = data.sites.length > 5;
-        data.sites.forEach((site, i) => {
-            if (i) widget.addSpacer(compact ? 2 : 5);
-            siteRow(widget, site, images[i], { name: family === "medium", compact });
-        });
-        widget.addSpacer();
+    if (family === "small") {
+        // Icons and visitors only, in two columns; the header carries the total.
+        header(widget, data, offline, { total: false });
+        columns(widget, data, images, (row, site, image) => {
+            addIcon(row, site, image, 15);
+            row.addSpacer(7);
+            addText(row, site.visitors.toLocaleString("en-US"), { font: Font.semiboldSystemFont(13) });
+            row.addSpacer();
+        }, 10);
         return widget;
     }
 
-    // Large (and iPad's extra large): each site also gets its key action and its bars.
-    header(widget, data, offline, "visitors");
-    data.sites.forEach((site, i) => {
-        if (i) {
-            widget.addSpacer();
-            const rule = widget.addStack();
-            rule.size = new Size(0, 0.5);
-            rule.backgroundColor = RULE;
-            rule.addSpacer();
-            widget.addSpacer();
-        }
-        siteRow(widget, site, images[i], { name: true });
-        widget.addSpacer(3);
-        const detail = widget.addStack();
-        detail.bottomAlignContent();
-        detail.addSpacer(24);
-        addText(detail, site.goal || "", { font: Font.systemFont(11), textColor: MUTED });
-        detail.addSpacer();
-        detail.addImage(bars(site.bars, site.accent));
+    if (family === "medium") {
+        // Icons, visitors and their change, in two columns.
+        header(widget, data, offline);
+        columns(widget, data, images, (row, site, image) => {
+            addIcon(row, site, image, 16);
+            row.addSpacer(7);
+            addText(row, site.visitors.toLocaleString("en-US"), { font: Font.semiboldSystemFont(15) });
+            row.addSpacer();
+            trend(row, site.change);
+        }, 18);
+        return widget;
+    }
+
+    // Large (and iPad's extra large): one roomy row per site, busiest first, with its name, visitors and change.
+    header(widget, data, offline);
+    const ranked = data.sites.map((site, i) => ({ site, image: images[i] })).sort((a, b) => b.site.visitors - a.site.visitors);
+    ranked.forEach(({ site, image }, i) => {
+        if (i) widget.addSpacer();
+        const row = widget.addStack();
+        row.centerAlignContent();
+        addIcon(row, site, image, 18);
+        row.addSpacer(10);
+        addText(row, site.name, { font: Font.systemFont(15) }).minimumScaleFactor = 0.8;
+        row.addSpacer();
+        addText(row, site.visitors.toLocaleString("en-US"), { font: Font.semiboldSystemFont(15) });
+        trend(row, site.change, { width: 50, size: 12 });
     });
     return widget;
 }

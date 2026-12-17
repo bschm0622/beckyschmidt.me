@@ -13,6 +13,8 @@ export interface SiteSummary {
     /** Anchor id for the site's section on /admin. */
     id: string;
     name: string;
+    /** A shorter name where the phone widget has little room; the name otherwise. */
+    short?: string;
     /** Square icon shown beside the name. */
     icon: string;
     /** The site's brand color, for its snapshot's bars on /admin. */
@@ -106,6 +108,7 @@ async function welldesignedsites(days: number): Promise<Omit<SiteSummary, "searc
     const site: Site = {
         id: "welldesignedsites",
         name: "Well Designed Sites",
+        short: "Well Designed",
         icon: "/project-icons/welldesignedsites.svg",
         accent: dashboardFor("welldesignedsites").accent,
         url: "https://welldesignedsites.com",
@@ -178,6 +181,7 @@ async function cosmetologyschoolguide(days: number): Promise<Omit<SiteSummary, "
     const site: Site = {
         id: "cosmetologyschoolguide",
         name: "Cosmetology School Guide",
+        short: "Cosmetology",
         icon: "/project-icons/cosmetologyschoolguide.svg",
         accent: dashboardFor("cosmetologyschoolguide").accent,
         url: "https://cosmetologyschoolguide.com",
@@ -208,6 +212,7 @@ async function findmontessorifloorbeds(days: number): Promise<Omit<SiteSummary, 
     const site: Site = {
         id: "findmontessorifloorbeds",
         name: "Find Montessori Floor Beds",
+        short: "Floor Beds",
         icon: "/project-icons/findmontessorifloorbeds.svg",
         accent: dashboardFor("findmontessorifloorbeds").accent,
         url: "https://findmontessorifloorbeds.com",
@@ -236,6 +241,7 @@ async function quicktipcalculator(days: number): Promise<Omit<SiteSummary, "sear
     const site: Site = {
         id: "quicktipcalculator",
         name: "Quick Tip Calculator",
+        short: "Tip Calculator",
         icon: "/project-icons/quicktipcalculator.svg",
         accent: dashboardFor("quicktipcalculator").accent,
         url: "https://quick-tip-calculator.com",
