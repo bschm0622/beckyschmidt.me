@@ -236,7 +236,7 @@ async function findmontessorifloorbeds(days: number): Promise<Omit<SiteSummary, 
     };
 }
 
-/** Quick Tip Calculator runs the same tracker; it has no key action yet beyond reading, so outbound clicks stand in. */
+/** Quick Tip Calculator runs the same tracker; its key action is using a calculator (a `calc:` click per entry). */
 async function quicktipcalculator(days: number): Promise<Omit<SiteSummary, "search" | "bing">> {
     const site: Site = {
         id: "quicktipcalculator",
@@ -248,15 +248,18 @@ async function quicktipcalculator(days: number): Promise<Omit<SiteSummary, "sear
         dashboard: "/admin/analytics?site=quicktipcalculator",
     };
     const { all, since, ...summary } = await d1Summary(env.QTC_DB, "people", days);
-    const [e] = await all<{ outbound: number }>(
-        `SELECT COALESCE(SUM(type = 'outbound'), 0) AS outbound
-         FROM events WHERE day >= ? AND pageview IN (SELECT id FROM people)`,
+    const [e] = await all<{ entries: number; users: number }>(
+        `SELECT COUNT(*) AS entries, COUNT(DISTINCT visitor) AS users
+         FROM events WHERE day >= ? AND type = 'click' AND name LIKE 'calc:%' AND pageview IN (SELECT id FROM people)`,
         since,
     );
     return {
         ...site,
         ...summary,
-        conversions: [{ label: "Outbound clicks", count: e.outbound }],
+        conversions: [
+            { label: "Visitors who used a calculator", count: e.users },
+            { label: "Calculator entries", count: e.entries },
+        ],
     };
 }
 

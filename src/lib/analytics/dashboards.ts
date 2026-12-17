@@ -31,6 +31,55 @@ export interface Dashboard {
     searches: boolean;
 }
 
+/** Quick Tip Calculator's calculator entries: `calc:<calculator>` clicks whose target is the numbers entered, as JSON. */
+function tipCalculatorEntry(calculator: string, target: string | null): { text: string; meta?: string } {
+    const names: Record<string, string> = {
+        tip: "the tip calculator",
+        "tax-tip": "the tax and tip calculator",
+        steps: "the step-by-step calculator",
+        "tip-out": "the tip-out calculator",
+        "tip-pool": "the tip pool calculator",
+    };
+    const text = `Used ${names[calculator] ?? `the ${calculator} calculator`}`;
+    let d: Record<string, any>;
+    try {
+        d = JSON.parse(target ?? "");
+    } catch {
+        return { text, meta: target ?? undefined };
+    }
+    const cur = typeof d.currency === "string" ? d.currency : "$";
+    const money = (v: unknown, sign = "$") => (typeof v === "number" ? `${sign}${v.toFixed(2)}` : String(v));
+    const people = (n: unknown) => (typeof n === "number" && n > 1 ? `split ${n} ways` : null);
+    const join = (parts: (string | null | false | undefined)[], result: string) => `${parts.filter(Boolean).join(" · ")} → ${result}`;
+    switch (calculator) {
+        case "tip":
+            return { text, meta: join([`${money(d.bill, cur)} bill`, `${d.tip} tip`, people(d.people), d.roundUp && "rounded up"], `${money(d.total, cur)} total`) };
+        case "tax-tip":
+            return {
+                text,
+                meta: join([`${money(d.subtotal)} subtotal`, `${typeof d.tax === "number" ? money(d.tax) : d.tax} tax`, `${d.tip} tip`, people(d.people)], `${money(d.total)} total`),
+            };
+        case "steps":
+            return {
+                text,
+                meta: d.mode === "price" ? `${money(d.a)} total with a ${d.b}% tip → ${d.answer} before tip`
+                    : d.mode === "percent" ? `${money(d.b)} tip on ${money(d.a)} → ${d.answer}`
+                    : `${d.b}% of ${money(d.a)} → ${d.answer} tip`,
+            };
+        case "tip-out": {
+            const rate = typeof d.rate === "number" ? `${d.rate}%` : Object.entries(d.rate ?? {}).map(([k, v]) => `${k} ${v}%`).join(", ");
+            return { text, meta: join([`${rate} of ${money(d.base)} ${d.basis}`, d.tips > 0 && d.basis !== "tips" && `${money(d.tips)} in tips`], `${money(d.tipout)} tip-out`) };
+        }
+        case "tip-pool":
+            return {
+                text,
+                meta: `${money(d.total)} among ${d.people} ${d.people === 1 ? "person" : "people"} (${(d.hours ?? []).join(", ")} hrs${d.points ? `; points ${d.points.join(", ")}` : ""})`,
+            };
+        default:
+            return { text, meta: target ?? undefined };
+    }
+}
+
 export const DASHBOARDS: Dashboard[] = [
     {
         id: "beckyschmidt",
@@ -111,7 +160,11 @@ export const DASHBOARDS: Dashboard[] = [
         accent: "#00bc99",
         db: () => env.QTC_DB,
         table: "people",
-        clicks: [],
+        clicks: [
+            { prefix: "calc:", title: "Calculator entries", step: tipCalculatorEntry },
+            { prefix: "faq:", title: "FAQ questions opened", step: (d) => ({ text: `Opened the FAQ "${d}"` }) },
+            { prefix: "error:", title: "JavaScript errors", step: (d, target) => ({ text: `Hit an error: ${d}`, meta: target ?? undefined }) },
+        ],
         clickNames: {},
         searches: false,
     },
