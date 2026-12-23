@@ -8,7 +8,7 @@ Personal site for Becky Schmidt (beckyschmidt.me). Astro 7 + Tailwind 4 + React 
 - `npm run check` — `astro check` (typecheck; there are no tests or linter — this is the verification step)
 - `npm run build` — production build
 - `npm run deploy` — build + `wrangler deploy` (**never run unless explicitly asked**)
-- **Pushing to `master` auto-deploys** the live site via Cloudflare's Git integration, so a push is a production release: only push when asked, and there's no need for `npm run deploy` afterward. (CMS PRs merged into `master` go live the same way.)
+- **Pushing to `master` auto-deploys** the live site via Cloudflare's Git integration, so a push is a production release: push finished work once the checks below pass, without asking, and there's no need for `npm run deploy` afterward. (CMS PRs merged into `master` go live the same way.)
 
 ## Where things live
 
@@ -69,4 +69,4 @@ When to use an icon instead of the outbound arrow:
 - Dev-server "The file does not exist at node_modules/.vite/deps_ssr/…" or "Invalid hook call" errors mean Vite found a package late and re-bundled mid-session. The fix is to add that package to the `optimizeDeps.include` lists in `astro.config.mjs` (browser list, or `environments.ssr` for server-rendered imports), not to restart. Check `npx astro dev logs` for "dependency optimized: …" to see which one.
 - Editing `.env.local` makes the dev server restart itself, and after that restart it 404s the Astro Fonts file, so every page falls back to Arial. Stop and start `astro dev` after changing `.env.local`.
 - `NoteEditor.tsx` contains delicate mobile-viewport/scroll workarounds (see its inline comments) — edit conservatively.
-- Verification = `npm run check` then `npm run build`. Don't commit, push, or deploy unless asked.
+- Verification = `npm run check` then `npm run build`. Once both pass, commit and push to `master` without asking. Don't run `npm run deploy` unless asked.
